@@ -1,0 +1,51 @@
+--- a/RE/Bethesda/PowerArmor.h
++++ b/RE/Bethesda/PowerArmor.h
+@@ -65,7 +65,10 @@
+ 			return func(a_furniture, a_force3DUpdate, a_tempItemToAdd, a_hideCore);
+ 		}
+ 
+-		inline REL::Relocation<SettingT<GameSettingCollection>*> fNewBatteryCapacity{ REL::ID(1134204, 1134204) };
++		inline REL::Relocation<SettingT<GameSettingCollection>*>& fNewBatteryCapacity() {
++			static REL::Relocation<SettingT<GameSettingCollection>*> value{ REL::ID(1134204, 1134204) };
++			return value;
++		}
+ 	}
+ 
+ 	class __declspec(novtable) PowerArmorGeometry :
+--- a/RE/Bethesda/Workshop.h
++++ b/RE/Bethesda/Workshop.h
+@@ -344,8 +344,17 @@
+ 			return func(a_recipe, a_filter);
+ 		}
+ 
+-		inline REL::Relocation<PlacementItemData*> CurrentPlacementItemData{ REL::ID(1279207, 2689973, 4797261) };
+-		inline REL::Relocation<std::uint16_t*> CurrentRow{ REL::ID(833923, 2689868, 4797160) };
+-		inline REL::Relocation<ObjectRefHandle*> PlacementItem{ REL::ID(526727, 2689906, 4797235) };
++		inline REL::Relocation<PlacementItemData*>& CurrentPlacementItemData() {
++			static REL::Relocation<PlacementItemData*> value{ REL::ID(1279207, 2689973, 4797261) };
++			return value;
++		}
++		inline REL::Relocation<std::uint16_t*>& CurrentRow() {
++			static REL::Relocation<std::uint16_t*> value{ REL::ID(833923, 2689868, 4797160) };
++			return value;
++		}
++		inline REL::Relocation<ObjectRefHandle*>& PlacementItem() {
++			static REL::Relocation<ObjectRefHandle*> value{ REL::ID(526727, 2689906, 4797235) };
++			return value;
++		}
+ 	}
+ }
+--- a/RE/Bethesda/Utilities.h
++++ b/RE/Bethesda/Utilities.h
+@@ -47,7 +47,10 @@
+ 			REL::Relocation<func_t> func{ REL::ID(55339, 2240616) };
+ 			return func(a, proj, pick);
+ 		}
+-		static REL::Relocation<float> fWorldGravity{ REL::ID(1378547, 2700340) };
++		inline REL::Relocation<float>& fWorldGravity() {
++			static REL::Relocation<float> value{ REL::ID(1378547, 2700340) };
++			return value;
++		}
+ 	};
+ 
+ 	namespace WeaponUtils

@@ -1,0 +1,18 @@
+--- a/RE/Bethesda/TESDataHandler.h
++++ b/RE/Bethesda/TESDataHandler.h
+@@ -125,8 +125,13 @@
+ 				return 0;
+ 			}
+ 
+-			return (static_cast<std::uint32_t>(file->compileIndex) << 24) |
+-			       (static_cast<std::uint32_t>(file->smallFileCompileIndex) << 12) |
++			if (REL::Module::get().version() == REL::Version{1, 10, 163, 0}) {
++				return (static_cast<std::uint32_t>(file->compileIndex) << 24) +
++				       (static_cast<std::uint32_t>(file->smallFileCompileIndex) << 12) +
++				       a_rawFormID;
++			}
++			return (static_cast<std::uint32_t>(file->compileIndex) << 24) |
++			       (static_cast<std::uint32_t>(file->smallFileCompileIndex) << 12) |
+ 			       a_rawFormID;
+ 		}
+ 

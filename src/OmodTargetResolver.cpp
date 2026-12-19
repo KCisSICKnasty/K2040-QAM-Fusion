@@ -1,0 +1,431 @@
+#include "OmodTargetResolver.h"
+#include "PluginRecordBounds.h"
+
+#include "Logger.h"
+
+#include <RE/Fallout.h>
+#include <RE/T/TESFile.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+// The record-walking approach is adapted from BaseNPCSwapper's MNAMResolver
+// (mraggi/BaseNPCSwapper, GPL-3.0). This project is GPL-3.0 as well.
+// The implementation here is specialized for Quick Attach Menu and preserves
+// the full MNAM keyword array plus winning-override semantics.
+
+namespace
+{
+    constexpr std::uint32_t FourCC(const char (&value)[5])
+    {
+        return static_cast<std::uint32_t>(static_cast<std::uint8_t>(value[0])) |
+            (static_cast<std::uint32_t>(static_cast<std::uint8_t>(value[1])) << 8) |
+            (static_cast<std::uint32_t>(static_cast<std::uint8_t>(value[2])) << 16) |
+            (static_cast<std::uint32_t>(static_cast<std::uint8_t>(value[3])) << 24);
+    }
+
+    constexpr auto kTagTES4 = FourCC("TES4");
+    constexpr auto kTagGRUP = FourCC("GRUP");
+    constexpr auto kTagOMOD = FourCC("OMOD");
+    constexpr auto kTagEDID = FourCC("EDID");
+    constexpr auto kTagMNAM = FourCC("MNAM");
+    constexpr auto kTagXXXX = FourCC("XXXX");
+    constexpr std::uint32_t kFlagCompressed = 0x00040000u;
+
+    struct RecordHeader
+    {
+        std::uint32_t type = 0;
+        std::uint32_t dataSize = 0;
+        std::uint32_t flags = 0;
+        std::uint32_t formID = 0;
+        std::uint32_t versionControl1 = 0;
+        std::uint16_t formVersion = 0;
+        std::uint16_t versionControl2 = 0;
+    };
+    static_assert(sizeof(RecordHeader) == 24);
+
+    struct CachedTargetMetadata
+    {
+        bool parsed = false;
+        bool compressed = false;
+        std::string editorId;
+        std::vector<RE::TESFormID> targetKeywordIds;
+    };
+
+    std::mutex g_cacheMutex;
+    std::unordered_map<RE::TESFormID, CachedTargetMetadata> g_targetCache;
+    std::unordered_set<const RE::TESFile*> g_scannedFiles;
+    std::unordered_set<const RE::TESFile*> g_failedFiles;
+
+    bool ReadHeader(std::ifstream& stream, RecordHeader& header)
+    {
+        stream.read(reinterpret_cast<char*>(std::addressof(header)), sizeof(header));
+        return static_cast<std::size_t>(stream.gcount()) == sizeof(header);
+    }
+
+    template <class T>
+    bool ReadUnaligned(const std::vector<char>& buffer, std::size_t offset, T& value)
+    {
+        if (offset > buffer.size() || sizeof(T) > buffer.size() - offset) {
+            return false;
+        }
+
+        std::memcpy(std::addressof(value), buffer.data() + offset, sizeof(T));
+        return true;
+    }
+
+    RE::TESFormID ApplyRuntimeIndex(RE::TESFile* file, RE::TESFormID localFormID)
+    {
+        if (!file) {
+            return 0;
+        }
+
+        if (file->IsLight()) {
+            return 0xFE000000u |
+                (static_cast<RE::TESFormID>(file->GetSmallFileCompileIndex()) << 12) |
+                (localFormID & 0xFFFu);
+        }
+
+        return (static_cast<RE::TESFormID>(file->GetCompileIndex()) << 24) |
+            (localFormID & 0x00FFFFFFu);
+    }
+
+    RE::TESFormID ResolveFileFormID(RE::TESFile* file, RE::TESFormID fileFormID)
+    {
+        if (!file) {
+            return 0;
+        }
+
+        const auto masterIndex = static_cast<std::uint8_t>(fileFormID >> 24);
+        const auto localPart = fileFormID & 0x00FFFFFFu;
+
+        if (masterIndex < file->masterCount) {
+            if (!file->masterPtrs) {
+                return 0;
+            }
+
+            auto* master = file->masterPtrs[masterIndex];
+            return master ? ApplyRuntimeIndex(master, localPart) : 0;
+        }
+
+        return ApplyRuntimeIndex(file, localPart);
+    }
+
+    std::filesystem::path BuildPluginPath(RE::TESFile* file)
+    {
+        if (!file) {
+            return {};
+        }
+
+        const char* filename = file->filename;
+        if (!filename || !filename[0]) {
+            return {};
+        }
+
+        const char* directory = file->path;
+        if (directory && directory[0]) {
+            auto candidate = std::filesystem::path(directory) / filename;
+            if (std::filesystem::is_regular_file(candidate)) {
+                return candidate;
+            }
+        }
+
+        auto dataCandidate = std::filesystem::path("Data") / filename;
+        if (std::filesystem::is_regular_file(dataCandidate)) {
+            return dataCandidate;
+        }
+
+        return {};
+    }
+
+    RE::TESFile* WinningFile(RE::TESForm* form)
+    {
+        if (!form) {
+            return nullptr;
+        }
+
+        if (form->sourceFiles.array && !form->sourceFiles.array->empty()) {
+            return form->sourceFiles.array->back();
+        }
+
+        return form->GetFile(0);
+    }
+
+    bool IsWinningOmodRecord(RE::TESFile* file, RE::TESFormID runtimeOmodID)
+    {
+        auto* form = RE::TESForm::GetFormByID(runtimeOmodID);
+        return form && WinningFile(form) == file;
+    }
+
+    std::vector<RE::TESFormID> ExtractTargetKeywords(
+        RE::TESFile* file,
+        const std::vector<char>& payload,
+        std::string& editorId)
+    {
+        std::vector<RE::TESFormID> result;
+        std::size_t position = 0;
+        std::uint32_t extendedSize = 0;
+
+        while (position + 6 <= payload.size()) {
+            std::uint32_t subtype = 0;
+            std::uint16_t subSize = 0;
+            if (!ReadUnaligned(payload, position, subtype) ||
+                !ReadUnaligned(payload, position + 4, subSize)) {
+                break;
+            }
+            position += 6;
+
+            const std::size_t realSize = extendedSize ? extendedSize : subSize;
+            extendedSize = 0;
+
+            if (position + realSize > payload.size()) {
+                break;
+            }
+
+            if (subtype == kTagXXXX) {
+                std::uint32_t nextSize = 0;
+                if (realSize == sizeof(nextSize) &&
+                    ReadUnaligned(payload, position, nextSize)) {
+                    extendedSize = nextSize;
+                }
+                position += realSize;
+                continue;
+            }
+
+            if (subtype == kTagEDID) {
+                const auto* begin = payload.data() + position;
+                const auto* end = begin + realSize;
+                const auto* terminator = std::find(begin, end, '\0');
+                editorId.assign(begin, terminator);
+            } else if (subtype == kTagMNAM) {
+                const auto count = realSize / sizeof(RE::TESFormID);
+                result.reserve(result.size() + count);
+
+                for (std::size_t index = 0; index < count; ++index) {
+                    RE::TESFormID fileKeywordID = 0;
+                    if (!ReadUnaligned(
+                            payload,
+                            position + index * sizeof(RE::TESFormID),
+                            fileKeywordID)) {
+                        break;
+                    }
+
+                    const auto runtimeKeywordID =
+                        ResolveFileFormID(file, fileKeywordID);
+                    if (runtimeKeywordID != 0) {
+                        result.push_back(runtimeKeywordID);
+                    }
+                }
+            }
+
+            position += realSize;
+        }
+
+        return result;
+    }
+
+    bool ProcessOmodGroup(
+        RE::TESFile* file,
+        std::ifstream& stream,
+        std::uint64_t bodySize,
+        std::unordered_map<RE::TESFormID, CachedTargetMetadata>& pending)
+    {
+        constexpr std::uint32_t kMaxOmodPayloadBytes = 32U * 1024U * 1024U;
+        std::uint64_t consumed = 0;
+
+        while (consumed < bodySize) {
+            if (!k2040::plugin::FitsRecordData(sizeof(RecordHeader), bodySize - consumed))
+                return false;
+            RecordHeader header{};
+            if (!ReadHeader(stream, header)) return false;
+            consumed += sizeof(RecordHeader);
+            const auto remaining = bodySize - consumed;
+
+            if (header.type == kTagGRUP) {
+                if (!k2040::plugin::FitsGroupData(header.dataSize, remaining, sizeof(RecordHeader)))
+                    return false;
+                const auto nestedBody = header.dataSize - static_cast<std::uint32_t>(sizeof(RecordHeader));
+                stream.seekg(static_cast<std::streamoff>(nestedBody), std::ios::cur);
+                if (!stream) return false;
+                consumed += nestedBody;
+                continue;
+            }
+            if (!k2040::plugin::FitsRecordData(header.dataSize, remaining))
+                return false;
+
+            if (header.type != kTagOMOD) {
+                stream.seekg(static_cast<std::streamoff>(header.dataSize), std::ios::cur);
+                if (!stream) return false;
+                consumed += header.dataSize;
+                continue;
+            }
+
+            const auto runtimeOmodID = ResolveFileFormID(file, header.formID);
+            if (runtimeOmodID == 0 || !IsWinningOmodRecord(file, runtimeOmodID)) {
+                stream.seekg(static_cast<std::streamoff>(header.dataSize), std::ios::cur);
+                if (!stream) return false;
+                consumed += header.dataSize;
+                continue;
+            }
+
+            CachedTargetMetadata metadata;
+            metadata.parsed = true;
+            if (header.flags & kFlagCompressed) {
+                metadata.compressed = true;
+                pending[runtimeOmodID] = std::move(metadata);
+                stream.seekg(static_cast<std::streamoff>(header.dataSize), std::ios::cur);
+                if (!stream) return false;
+                consumed += header.dataSize;
+                continue;
+            }
+            // A valid file can still request an unreasonable allocation.
+            // Reject its metadata rather than risking memory exhaustion.
+            if (header.dataSize > kMaxOmodPayloadBytes) return false;
+            std::vector<char> payload(header.dataSize);
+            stream.read(payload.data(), static_cast<std::streamsize>(header.dataSize));
+            if (static_cast<std::uint32_t>(stream.gcount()) != header.dataSize)
+                return false;
+
+            metadata.targetKeywordIds =
+                ExtractTargetKeywords(file, payload, metadata.editorId);
+            pending[runtimeOmodID] = std::move(metadata);
+            consumed += header.dataSize;
+        }
+        return true;
+    }
+
+    bool ScanPlugin(RE::TESFile* file)
+    {
+        if (!file) return false;
+
+        const auto path = BuildPluginPath(file);
+        if (path.empty()) {
+            k2040::log::Warn(std::string("OMOD target resolver could not locate plugin file: ") +
+                std::string(file->GetFilename()));
+            return false;
+        }
+        std::error_code sizeError;
+        const auto fileSize = std::filesystem::file_size(path, sizeError);
+        if (sizeError || fileSize < sizeof(RecordHeader)) {
+            k2040::log::Warn("OMOD target resolver rejected unreadable or truncated plugin file.");
+            return false;
+        }
+        std::ifstream stream(path, std::ios::binary);
+        if (!stream) {
+            k2040::log::Warn(std::string("OMOD target resolver could not open plugin file: ") +
+                path.string());
+            return false;
+        }
+
+        RecordHeader tes4{};
+        if (!ReadHeader(stream, tes4) || tes4.type != kTagTES4 ||
+            !k2040::plugin::FitsRecordData(tes4.dataSize, fileSize - sizeof(RecordHeader))) {
+            k2040::log::Warn(std::string("OMOD target resolver rejected invalid plugin header: ") +
+                path.string());
+            return false;
+        }
+        stream.seekg(static_cast<std::streamoff>(tes4.dataSize), std::ios::cur);
+        if (!stream) return false;
+
+        std::uint64_t consumed = sizeof(RecordHeader) + tes4.dataSize;
+        std::unordered_map<RE::TESFormID, CachedTargetMetadata> pending;
+        while (consumed < fileSize) {
+            if (!k2040::plugin::FitsRecordData(sizeof(RecordHeader), fileSize - consumed))
+                return false;
+            RecordHeader header{};
+            if (!ReadHeader(stream, header)) return false;
+            consumed += sizeof(RecordHeader);
+            if (header.type != kTagGRUP ||
+                !k2040::plugin::FitsGroupData(header.dataSize, fileSize - consumed, sizeof(RecordHeader)))
+                return false;
+
+            const auto bodySize = header.dataSize - static_cast<std::uint32_t>(sizeof(RecordHeader));
+            if (header.flags == kTagOMOD && header.formID == 0) {
+                if (!ProcessOmodGroup(file, stream, bodySize, pending)) {
+                    k2040::log::Warn(std::string("OMOD target resolver rejected malformed OMOD group: ") +
+                        path.string());
+                    return false;
+                }
+            } else {
+                stream.seekg(static_cast<std::streamoff>(bodySize), std::ios::cur);
+                if (!stream) return false;
+            }
+            consumed += bodySize;
+        }
+
+        // Do not publish partially decoded OMODs from an invalid file.
+        const auto records = pending.size();
+        for (auto& [formID, metadata] : pending)
+            g_targetCache.insert_or_assign(formID, std::move(metadata));
+        k2040::log::Info(std::string("OMOD target resolver scanned ") +
+            std::string(file->GetFilename()) + ": " +
+            std::to_string(records) + " OMOD record(s) cached.");
+        return true;
+    }
+
+}
+
+namespace k2040
+{
+    OmodTargetMetadata ResolveOmodTargetMetadata(
+        RE::BGSMod::Attachment::Mod* omod)
+    {
+        OmodTargetMetadata result;
+        if (!omod) {
+            return result;
+        }
+
+        std::scoped_lock lock(g_cacheMutex);
+
+        auto* winningFile = WinningFile(omod);
+        if (!winningFile) {
+            return result;
+        }
+
+        if (!g_scannedFiles.contains(winningFile) &&
+            !g_failedFiles.contains(winningFile)) {
+            if (ScanPlugin(winningFile)) {
+                g_scannedFiles.insert(winningFile);
+            } else {
+                g_failedFiles.insert(winningFile);
+            }
+        }
+
+        const auto it = g_targetCache.find(omod->GetFormID());
+        if (it == g_targetCache.end() ||
+            !it->second.parsed ||
+            it->second.compressed) {
+            result.status = OmodTargetMetadataStatus::Unavailable;
+            return result;
+        }
+
+        result.recordEditorId = it->second.editorId;
+
+        if (it->second.targetKeywordIds.empty()) {
+            result.status = OmodTargetMetadataStatus::NoTargetKeywords;
+            return result;
+        }
+
+        for (const auto keywordID : it->second.targetKeywordIds) {
+            auto* keyword = RE::TESForm::GetFormByID<RE::BGSKeyword>(keywordID);
+            if (keyword) {
+                result.targetKeywords.push_back(keyword);
+            }
+        }
+
+        result.status = result.targetKeywords.empty()
+            ? OmodTargetMetadataStatus::Unavailable
+            : OmodTargetMetadataStatus::Resolved;
+        return result;
+    }
+}

@@ -1,0 +1,306 @@
+--- a/src/RuntimeState.cpp
++++ b/src/RuntimeState.cpp
+@@ -10,12 +10,7 @@
+ 
+ #include <F4SE/F4SE.h>
+ #include <RE/Fallout.h>
+-#include <RE/B/BGSConstructibleObject.h>
+-#include <RE/B/BGSObjectInstanceExtra.h>
+-#include <RE/E/ExtraDataList.h>
+-#include <RE/M/MESSAGEBOX_BUTTON.h>
+-#include <RE/T/TESDataHandler.h>
+-#include <RE/T/TESFile.h>
++#include "RDInventoryAdapter.h"
+ 
+ #include <algorithm>
+ #include <cctype>
+@@ -482,12 +477,12 @@
+ 
+         result.reserve(keywordData->GetNumKeywords());
+ 
+-        keywordData->ForEachKeyword([&](RE::BGSKeyword* keyword) {
++        k2040::rd_inventory::Keywords(*keywordData,[&](RE::BGSKeyword* keyword) {
+             if (keyword) {
+                 result.push_back(MakeFormRef(keyword));
+             }
+ 
+-            return RE::BSContainer::ForEachResult::kContinue;
++            
+         });
+ 
+         return result;
+@@ -675,7 +670,7 @@
+                 if (resolvedForm) {
+                     const auto resolvedRef = MakeFormRef(resolvedForm);
+ 
+-                    if (std::string(resolvedForm->GetFormTypeString()) == "OMOD" &&
++                    if (std::string(k2040::rd_inventory::FormTypeName(*resolvedForm)) == "OMOD" &&
+                         entry.disabled == 0) {
+                         info.installedObjectInstanceMods.push_back(resolvedRef);
+                     }
+@@ -684,7 +679,7 @@
+                     resolvedIndexData += "->";
+                     resolvedIndexData += resolvedRef.editorId.empty() ? "(no editor id)" : resolvedRef.editorId;
+                     resolvedIndexData += "/type=";
+-                    resolvedIndexData += resolvedForm->GetFormTypeString();
++                    resolvedIndexData += k2040::rd_inventory::FormTypeName(*resolvedForm);
+                     resolvedIndexData += "/index=" + std::to_string(static_cast<std::uint32_t>(entry.index));
+                     resolvedIndexData += "/rank=" + std::to_string(static_cast<std::uint32_t>(entry.rank));
+                     resolvedIndexData += "/disabled=" + std::to_string(static_cast<std::uint32_t>(entry.disabled));
+@@ -835,7 +830,7 @@
+         RE::BGSEquipIndex equipIndex{};
+         equipIndex.index = equipIndexValue;
+ 
+-        auto* result = player->GetEquippedItem(std::addressof(equippedOut), equipIndex);
++        auto* result = k2040::rd_inventory::Equipped(player,std::addressof(equippedOut),equipIndex);
+ 
+         if (!result) {
+             diagnostic = "GetEquippedItem returned null for equip index " + std::to_string(equipIndexValue) + ".";
+@@ -886,7 +881,7 @@
+             return false;
+         }
+ 
+-        const auto before = player->inventoryList->GetItemCount(looseObject);
++        const auto before = k2040::rd_inventory::Count(player->inventoryList,looseObject);
+ 
+         RE::NEW_REFR_DATA referenceData;
+         referenceData.location = player->data.location;
+@@ -909,7 +904,7 @@
+ 
+         reference->Enable(false);
+         const bool activated = reference->ActivateRef(player, nullptr, 1, true, true, false);
+-        const bool returned = player->inventoryList->GetItemCount(looseObject) == before + 1;
++        const bool returned = k2040::rd_inventory::Count(player->inventoryList,looseObject) == before + 1;
+ 
+         if (!returned) {
+             if (!reference->IsDeleted()) {
+@@ -1080,7 +1075,7 @@
+         // OMOD is offered by a workbench: scripted records may deliberately
+         // share both. Resolve positive COBJ -> OMOD links from loaded forms.
+         // Do not consult exported xEdit data, plugin names, or hardcoded IDs.
+-        std::unordered_set<RE::TESFormID> workbenchRecipeOutputs;
++        std::unordered_set<std::uint32_t> workbenchRecipeOutputs;
+         const auto& recipes = dataHandler->GetFormArray<RE::BGSConstructibleObject>();
+         workbenchRecipeOutputs.reserve(recipes.size());
+         for (const auto* recipe : recipes) {
+@@ -1100,8 +1095,8 @@
+         //
+         // F4SE ObjectMod.psc: Weapon_Target_pkKeywords = 31.
+         constexpr std::uint32_t kWeaponKeywordPropertyTarget = 31u;
+-        std::unordered_set<RE::TESFormID> installedAddedKeywordIds;
+-        std::unordered_set<RE::TESFormID> installedRemovedKeywordIds;
++        std::unordered_set<std::uint32_t> installedAddedKeywordIds;
++        std::unordered_set<std::uint32_t> installedRemovedKeywordIds;
+         const auto live = ResolveLiveAttachPoints(weaponInfo);
+         if (weaponInfo.equippedInventoryStackFound &&
+             weaponInfo.equippedInventoryStackCount == 1 &&
+@@ -1238,7 +1233,7 @@
+             if (looseMod) {
+                 auto* player = RE::PlayerCharacter::GetSingleton();
+                 candidate.inventoryAvailable = player && player->inventoryList &&
+-                    player->inventoryList->GetItemCount(looseMod) > 0;
++                    k2040::rd_inventory::Count(player->inventoryList,looseMod) > 0;
+             } else if (!candidate.installed && !noLooseOptionAllowed) {
+                 log::Info(
+                     "Generated candidate rejected because no loose mod is linked and no-loose options are disabled: OMOD=" +
+@@ -1500,13 +1495,13 @@
+ 
+         // Collect candidate roots (the registry is a FLST of FLST roots).
+         std::vector<RE::BGSListForm*> roots;
+-        registry->ForEachForm([&](RE::TESForm* f) {
++        k2040::rd_inventory::Forms(*registry,[&](RE::TESForm* f) {
+             if (f) {
+                 if (auto* lf = f->As<RE::BGSListForm>()) {
+                     roots.push_back(lf);
+                 }
+             }
+-            return RE::BSContainer::ForEachResult::kContinue;
++            
+         });
+ 
+         k2040::log::Info(std::string("ECO registry roots inspected: ") + std::to_string(roots.size()));
+@@ -1774,7 +1769,7 @@
+                     if (looseMod) {
+                         auto* player = RE::PlayerCharacter::GetSingleton();
+                         option.isAvailableInInventory = player && player->inventoryList &&
+-                            player->inventoryList->GetItemCount(looseMod) > 0;
++                            k2040::rd_inventory::Count(player->inventoryList,looseMod) > 0;
+                     }
+ 
+                     // Populate authored attachment metadata from the typed OMOD
+@@ -2417,7 +2412,7 @@
+         if (!player || !player->inventoryList || !targetMod) {
+             return fail("runtime-form-unavailable", "The live attachment forms could not be resolved safely.");
+         }
+-        if (!request.cheatMode && targetLoose && player->inventoryList->GetItemCount(targetLoose) == 0) {
++        if (!request.cheatMode && targetLoose && k2040::rd_inventory::Count(player->inventoryList,targetLoose) == 0) {
+             return fail("inventory-changed", "The required loose mod is no longer in the inventory.");
+         }
+         if (!request.cheatMode && !targetLoose && !GetSettings().allowNoLooseModOptions) {
+@@ -2581,7 +2576,7 @@
+             } else {
+                 AttachmentLooseReturn value;
+                 value.looseFormId = looseFormId;
+-                value.countBefore = player->inventoryList->GetItemCount(loose);
++                value.countBefore = k2040::rd_inventory::Count(player->inventoryList,loose);
+                 if (!CanAddInventoryCount(value.countBefore, 1u)) return false;
+                 value.quantity = 1;
+                 preparation.looseReturns.push_back(value);
+@@ -2637,7 +2632,7 @@
+             auto* looseObject = looseForm ? looseForm->As<RE::TESBoundObject>() : nullptr;
+             if (!looseObject ||
+                 !ExpectedInventoryCountMatches(
+-                    player->inventoryList->GetItemCount(looseObject), returned.countBefore, returned.quantity)) {
++                    k2040::rd_inventory::Count(player->inventoryList,looseObject), returned.countBefore, returned.quantity)) {
+                 log::Warn("Could not cancel prepared loose-mod returns because an inventory count changed unexpectedly.");
+                 return false;
+             }
+@@ -2652,7 +2647,7 @@
+             removeData.reason = RE::ITEM_REMOVE_REASON::kNone;
+             player->RemoveItem(removeData);
+             restored = restored &&
+-                player->inventoryList->GetItemCount(looseObject) == it->countBefore;
++                k2040::rd_inventory::Count(player->inventoryList,looseObject) == it->countBefore;
+         }
+         log::Info(std::string("Prepared loose-mod return cancellation: ") + (restored ? "restored" : "failed") + ".");
+         return restored;
+@@ -2764,7 +2759,7 @@
+         }
+ 
+         const auto inventoryCount = [&](RE::TESBoundObject* object) -> std::uint32_t {
+-            return object && player->inventoryList ? player->inventoryList->GetItemCount(object) : 0;
++            return object && player->inventoryList ? k2040::rd_inventory::Count(player->inventoryList,object) : 0;
+         };
+ 
+         const std::uint32_t targetLooseBefore = inventoryCount(targetLoose);
+--- a/src/LiveAPResolver.cpp
++++ b/src/LiveAPResolver.cpp
+@@ -6,8 +6,6 @@
+ #include <F4SE/F4SE.h>
+ #include <RE/Fallout.h>
+ 
+-#include <RE/B/BGSMod.h>
+-#include <RE/B/BGSKeyword.h>
+ 
+ #include <algorithm>
+ 
+--- a/src/OmodTargetResolver.cpp
++++ b/src/OmodTargetResolver.cpp
+@@ -4,7 +4,6 @@
+ #include "Logger.h"
+ 
+ #include <RE/Fallout.h>
+-#include <RE/T/TESFile.h>
+ 
+ #include <algorithm>
+ #include <cstdint>
+@@ -59,11 +58,11 @@
+         bool parsed = false;
+         bool compressed = false;
+         std::string editorId;
+-        std::vector<RE::TESFormID> targetKeywordIds;
++        std::vector<std::uint32_t> targetKeywordIds;
+     };
+ 
+     std::mutex g_cacheMutex;
+-    std::unordered_map<RE::TESFormID, CachedTargetMetadata> g_targetCache;
++    std::unordered_map<std::uint32_t, CachedTargetMetadata> g_targetCache;
+     std::unordered_set<const RE::TESFile*> g_scannedFiles;
+     std::unordered_set<const RE::TESFile*> g_failedFiles;
+ 
+@@ -84,7 +83,7 @@
+         return true;
+     }
+ 
+-    RE::TESFormID ApplyRuntimeIndex(RE::TESFile* file, RE::TESFormID localFormID)
++    std::uint32_t ApplyRuntimeIndex(RE::TESFile* file, std::uint32_t localFormID)
+     {
+         if (!file) {
+             return 0;
+@@ -92,15 +91,15 @@
+ 
+         if (file->IsLight()) {
+             return 0xFE000000u |
+-                (static_cast<RE::TESFormID>(file->GetSmallFileCompileIndex()) << 12) |
++                (static_cast<std::uint32_t>(file->GetSmallFileCompileIndex()) << 12) |
+                 (localFormID & 0xFFFu);
+         }
+ 
+-        return (static_cast<RE::TESFormID>(file->GetCompileIndex()) << 24) |
++        return (static_cast<std::uint32_t>(file->GetCompileIndex()) << 24) |
+             (localFormID & 0x00FFFFFFu);
+     }
+ 
+-    RE::TESFormID ResolveFileFormID(RE::TESFile* file, RE::TESFormID fileFormID)
++    std::uint32_t ResolveFileFormID(RE::TESFile* file, std::uint32_t fileFormID)
+     {
+         if (!file) {
+             return 0;
+@@ -161,18 +160,18 @@
+         return form->GetFile(0);
+     }
+ 
+-    bool IsWinningOmodRecord(RE::TESFile* file, RE::TESFormID runtimeOmodID)
++    bool IsWinningOmodRecord(RE::TESFile* file, std::uint32_t runtimeOmodID)
+     {
+         auto* form = RE::TESForm::GetFormByID(runtimeOmodID);
+         return form && WinningFile(form) == file;
+     }
+ 
+-    std::vector<RE::TESFormID> ExtractTargetKeywords(
++    std::vector<std::uint32_t> ExtractTargetKeywords(
+         RE::TESFile* file,
+         const std::vector<char>& payload,
+         std::string& editorId)
+     {
+-        std::vector<RE::TESFormID> result;
++        std::vector<std::uint32_t> result;
+         std::size_t position = 0;
+         std::uint32_t extendedSize = 0;
+ 
+@@ -208,14 +207,14 @@
+                 const auto* terminator = std::find(begin, end, '\0');
+                 editorId.assign(begin, terminator);
+             } else if (subtype == kTagMNAM) {
+-                const auto count = realSize / sizeof(RE::TESFormID);
++                const auto count = realSize / sizeof(std::uint32_t);
+                 result.reserve(result.size() + count);
+ 
+                 for (std::size_t index = 0; index < count; ++index) {
+-                    RE::TESFormID fileKeywordID = 0;
++                    std::uint32_t fileKeywordID = 0;
+                     if (!ReadUnaligned(
+                             payload,
+-                            position + index * sizeof(RE::TESFormID),
++                            position + index * sizeof(std::uint32_t),
+                             fileKeywordID)) {
+                         break;
+                     }
+@@ -238,7 +237,7 @@
+         RE::TESFile* file,
+         std::ifstream& stream,
+         std::uint64_t bodySize,
+-        std::unordered_map<RE::TESFormID, CachedTargetMetadata>& pending)
++        std::unordered_map<std::uint32_t, CachedTargetMetadata>& pending)
+     {
+         constexpr std::uint32_t kMaxOmodPayloadBytes = 32U * 1024U * 1024U;
+         std::uint64_t consumed = 0;
+@@ -338,7 +337,7 @@
+         if (!stream) return false;
+ 
+         std::uint64_t consumed = sizeof(RecordHeader) + tes4.dataSize;
+-        std::unordered_map<RE::TESFormID, CachedTargetMetadata> pending;
++        std::unordered_map<std::uint32_t, CachedTargetMetadata> pending;
+         while (consumed < fileSize) {
+             if (!k2040::plugin::FitsRecordData(sizeof(RecordHeader), fileSize - consumed))
+                 return false;
+--- a/src/UserSettings.cpp
++++ b/src/UserSettings.cpp
+@@ -7,7 +7,6 @@
+ #include "Settings.h"
+ 
+ #include <RE/Fallout.h>
+-#include <RE/T/TESDataHandler.h>
+ 
+ #include <Windows.h>
+ 

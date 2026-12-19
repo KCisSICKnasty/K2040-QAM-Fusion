@@ -1,0 +1,10 @@
+--- a/CommonLibF4/src/REL/Relocation.cpp
++++ b/CommonLibF4/src/REL/Relocation.cpp
+@@ -1421,2 +1421,2 @@
+-		if (!Eligible(version)) {
+-			throw std::runtime_error("QAM runtime family capabilities are not verified");
++		if (!StartupEligible(version)) {
++			throw std::runtime_error("QAM runtime family is not admitted for this build");
+@@ -1425 +1425 @@
+-			throw std::runtime_error("QAM requires a valid Runtime Database with the OG legacy prefix");
++			throw std::runtime_error("QAM requires a valid Runtime Database");

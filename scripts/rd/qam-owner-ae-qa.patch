@@ -1,0 +1,16 @@
+--- a/fusion/Main.cpp
++++ b/fusion/Main.cpp
+@@ -81 +81 @@
+-    if (!f4se || !info || f4se->IsEditor() || !k2040::rd_runtime::Eligible(f4se->RuntimeVersion()))
++    if (!f4se || !info || f4se->IsEditor() || !k2040::rd_runtime::StartupEligible(f4se->RuntimeVersion()))
+@@ -91 +91 @@
+-    if (!f4se || f4se->IsEditor() || !k2040::rd_runtime::Eligible(f4se->RuntimeVersion())) return false;
++    if (!f4se || f4se->IsEditor() || !k2040::rd_runtime::StartupEligible(f4se->RuntimeVersion())) return false;
+@@ -96,0 +97,4 @@
++    if(k2040::rd_runtime::OwnerQAAdmitted(k2040::rd_runtime::Select(f4se->RuntimeVersion())))
++        k2040::log::Info("Fusion QAM: modern capability preflight passed. Gameplay acceptance pending.");
++    else
++        k2040::log::Info("Fusion QAM: OG native refresh path.");
+@@ -104,0 +109,2 @@
++    .addressIndependence=F4SE::PluginVersionData::kAddressIndependence_Signatures,
++    .structureIndependence=F4SE::PluginVersionData::kStructureIndependence_1_10_980Layout | F4SE::PluginVersionData::kStructureIndependence_1_11_137Layout,

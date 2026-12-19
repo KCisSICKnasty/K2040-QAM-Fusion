@@ -1,0 +1,43 @@
+--- a/CommonLibF4/src/REL/Relocation.cpp
++++ b/CommonLibF4/src/REL/Relocation.cpp
+@@ -1,5 +1,8 @@
+ #include "REL/Relocation.h"
+-#include "RDCapabilities.h"
++#include "GuardedRefreshCapabilities.h"
++#ifndef K2040_MODERN_STARTUP_PROBE
++#error "This SDK adaptation is restricted to the read-only modern capability probe"
++#endif
+ #include "InstructionDecoder.h"
+ #include "ControlFlow.h"
+ #include "RuntimeDatabase.h"
+@@ -1417,25 +1420,13 @@
+ 
+ 		const auto loadedOGTable = _runtime && isOG && !loadedRuntimePath.empty() &&
+ 			loadLegacyTable(loadedRuntimePath);
+-		using namespace k2040::rd_runtime;
+-		if (!Eligible(version)) {
+-			throw std::runtime_error("QAM runtime family capabilities are not verified");
++		if (!k2040::guarded_refresh::IsGuardedFamily(k2040::rd_runtime::Select(version))) {
++			throw std::runtime_error("Unsupported diagnostic ABI family");
+ 		}
+ 		if (!_runtime) {
+-			throw std::runtime_error("QAM requires a valid Runtime Database with the OG legacy prefix");
+-		}
+-		if (Select(version)==Family::og) {
+-			if (!loadedOGTable || _id2offset.empty()) {
+-				throw std::runtime_error("QAM requires a valid Runtime Database with the OG legacy prefix");
+-			}
+-			const auto missing=FirstInvalid(Family::og,[&](std::uint64_t id) -> std::optional<std::size_t> {
+-				const auto entry=std::lower_bound(_id2offset.begin(),_id2offset.end(),id,
+-					[](const mapping_t& e,std::uint64_t wanted) { return e.id<wanted; });
+-				if(entry==_id2offset.end() || entry->id!=id) return std::nullopt;
+-				return static_cast<std::size_t>(entry->offset);
+-			},[](const Capability&,std::size_t) { return true; });
+-			if(missing) throw std::runtime_error(fmt::format("QAM OG mapping rejected: {}",missing->og));
+-		}
++			throw std::runtime_error("Modern diagnostic requires a valid Runtime Database");
++		}
++		// This probe uses canonical runtime records exclusively, never legacy fallback.
+ 	}
+ 
+ 	void Module::load_segments()

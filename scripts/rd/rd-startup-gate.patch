@@ -1,0 +1,50 @@
+--- a/CommonLibF4/src/REL/Relocation.cpp
++++ b/CommonLibF4/src/REL/Relocation.cpp
+@@ -1,4 +1,5 @@
+ #include "REL/Relocation.h"
++#include "RDCapabilities.h"
+ #include "InstructionDecoder.h"
+ #include "ControlFlow.h"
+ #include "RuntimeDatabase.h"
+@@ -1367,7 +1368,7 @@
+ 					_runtime = RuntimeDatabase::load(candidate);
+ 					loadedRuntimePath = candidate;
+ 				} catch (const std::exception& exception) {
+-					stl::report_and_fail(fmt::format(
++					throw std::runtime_error(fmt::format(
+ 						"failed to load {}: {}",
+ 						candidate.string(),
+ 						exception.what()));
+@@ -1416,14 +1417,24 @@
+ 
+ 		const auto loadedOGTable = _runtime && isOG && !loadedRuntimePath.empty() &&
+ 			loadLegacyTable(loadedRuntimePath);
+-		if (!loadedOGTable && !_runtimeMappings.empty()) {
+-			_id2offset = _runtimeMappings;
+-		} else if (!loadedOGTable && !_runtime && !loadLegacyTable(legacyPath)) {
+-			stl::report_and_fail(fmt::format(
+-				"failed to open {} or {}; Address Library fallback {} is also unavailable",
+-				runtimePath.string(),
+-				versionedRuntimePath,
+-				legacyPath));
++		using namespace k2040::rd_runtime;
++		if (!Eligible(version)) {
++			throw std::runtime_error("QAM runtime family capabilities are not verified");
++		}
++		if (!_runtime) {
++			throw std::runtime_error("QAM requires a valid Runtime Database with the OG legacy prefix");
++		}
++		if (Select(version)==Family::og) {
++			if (!loadedOGTable || _id2offset.empty()) {
++				throw std::runtime_error("QAM requires a valid Runtime Database with the OG legacy prefix");
++			}
++			const auto missing=FirstInvalid(Family::og,[&](std::uint64_t id) -> std::optional<std::size_t> {
++				const auto entry=std::lower_bound(_id2offset.begin(),_id2offset.end(),id,
++					[](const mapping_t& e,std::uint64_t wanted) { return e.id<wanted; });
++				if(entry==_id2offset.end() || entry->id!=id) return std::nullopt;
++				return static_cast<std::size_t>(entry->offset);
++			},[](const Capability&,std::size_t) { return true; });
++			if(missing) throw std::runtime_error(fmt::format("QAM OG mapping rejected: {}",missing->og));
+ 		}
+ 	}
+ 

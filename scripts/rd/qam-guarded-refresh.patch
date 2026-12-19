@@ -1,0 +1,80 @@
+--- a/fusion/FusionQamBridge.cpp
++++ b/fusion/FusionQamBridge.cpp
+@@ -5,6 +5,10 @@
+ #include "GameplayMenuPolicy.h"
+ #include "AttachmentTransaction.h"
+ #include "EquippedWeaponRefresh.h"
++#include "GuardedRefreshNative.h"
++#if !defined(K2040_REFRESH_DIAGNOSTIC_COMPILE) && !defined(K2040_QAM_MODERN_OWNER_QA)
++#error "Modern refresh bridge requires explicit diagnostic or owner QA mode"
++#endif
+ #include "FusionInput.h"
+ #include "GameplayKeybindPolicy.h"
+ #include "ControllerShortcuts.h"
+@@ -563,19 +567,38 @@
+         const auto current = [this, &snapshot] {
+             return Current(*snapshot) && MutationAvailable() && fusionui::IsOpen(*this);
+         };
+-        ObserveEquipment("before attachment", request.expectedWeaponFormId);
+-        auto result = ExecuteAttachmentTransaction(request, current,
+-            [] { return GetQuickMenuPreferences().cheatMode; },
+-            [this, ticket = snapshot->game] { return GameCurrent(ticket) && LoadedGameAvailable(); });
+-        if (GameCurrent(snapshot->game) && LoadedGameAvailable())
++        const auto family=rd_runtime::Select(REL::Module::get().version());
++        const bool modern=guarded_refresh::IsGuardedFamily(family);
++        if (!modern && family!=rd_runtime::Family::og) return;
++        // The modern preflight must run before any extra native observation.
++        if (!modern) ObserveEquipment("before attachment", request.expectedWeaponFormId);
++        const auto gameCurrent = [this, ticket = snapshot->game] {
++            return fusion_qam::InGameTask() && GameCurrent(ticket) && LoadedGameAvailable();
++        };
++        const auto generationCurrent = [this, ticket = snapshot->game] {
++            std::lock_guard lock(mutex_);
++            return state_.game == ticket;
++        };
++        const auto cheatMode = [] { return GetQuickMenuPreferences().cheatMode; };
++        std::optional<guarded_refresh::Outcome> refresh;
++        AttachmentMutationResult result;
++        if (modern) {
++            refresh=guarded_refresh::ExecuteNativeCandidate(request,current,cheatMode,gameCurrent,generationCurrent);
++            result=std::move(refresh->transaction);
++        } else {
++            result=ExecuteAttachmentTransaction(request,current,cheatMode,gameCurrent);
++        }
++        if (!modern && GameCurrent(snapshot->game) && LoadedGameAvailable())
+             ObserveEquipment("after attachment", request.expectedWeaponFormId);
+-        if (!result.success) {
+-            log::Warn("Fusion QAM attachment change rejected: " + result.status + " / " + result.message);
+-            if (result.status == "rollback-failed" || result.status == "prepared-return-cleanup-failed") {
++        if (refresh && refresh->phase==guarded_refresh::Phase::obsolete) return;
++        const bool unsafeRefresh=refresh && refresh->phase==guarded_refresh::Phase::unsafe;
++        if (!result.success || unsafeRefresh) {
++            log::Warn(unsafeRefresh ? "Fusion QAM guarded refresh state unverified" :
++                "Fusion QAM attachment change rejected: " + result.status + " / " + result.message);
++            if (unsafeRefresh || result.status == "rollback-failed" || result.status == "prepared-return-cleanup-failed") {
+                 std::lock_guard lock(mutex_);
+                 // Latch for the current game even if the host closed QAM.
+-                if (state_.game == snapshot->game) {
+-                    state_.latchUnsafe();
++                if (guarded_refresh::LatchForGame(state_,snapshot->game,true)) {
+                     if (snapshot_ == snapshot) {
+                         auto blocked = std::make_shared<Snapshot>(*snapshot);
+                         blocked->unsafe = true;
+@@ -589,6 +612,17 @@
+             return;
+         }
+         if (!GameCurrent(snapshot->game) || !LoadedGameAvailable()) return;
++        if (modern) {
++            // Do not invoke the legacy refresh as well, or replay the
++            // attachment on an unrefreshed but committed result.
++            if (Current(*snapshot)) {
++                if (refresh->phase==guarded_refresh::Phase::committedUnrefreshed)
++                    PublishLive(*snapshot,"Attachment applied; immediate refresh not verified.", &result);
++                else if (GetQuickMenuPreferences().closeAfterApply) QueueClose(snapshot->session);
++                else PublishLive(*snapshot,result.message, &result);
++            }
++            return;
++        }
+         auto* player = RE::PlayerCharacter::GetSingleton();
+         auto* weapon = RE::TESForm::GetFormByID<RE::TESObjectWEAP>(request.expectedWeaponFormId);
+         // Same OG refresh routine as the original Prisma path. No new

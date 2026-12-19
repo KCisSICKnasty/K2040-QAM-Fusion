@@ -1,0 +1,104 @@
+--- a/fusion/Main.cpp
++++ b/fusion/Main.cpp
+@@ -71,7 +71,7 @@
+ 
+ extern "C" const PfnDliHook __pfnDliNotifyHook2 = ResolveFusion;
+ 
+-F4SE_EXPORT bool F4SEAPI F4SEPlugin_Query(const F4SE::QueryInterface* f4se, F4SE::PluginInfo* info)
++extern "C" __declspec(dllexport) bool F4SEAPI F4SEPlugin_Query(const F4SE::QueryInterface* f4se, F4SE::PluginInfo* info)
+ {
+     if (!f4se || !info || f4se->IsEditor() || f4se->RuntimeVersion() != REL::Version{1, 10, 163, 0})
+         return false;
+@@ -81,7 +81,7 @@
+     return true;
+ }
+ 
+-F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* f4se)
++extern "C" __declspec(dllexport) bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadInterface* f4se)
+ {
+     if (!f4se || f4se->RuntimeVersion() != REL::Version{1, 10, 163, 0}) return false;
+     F4SE::Init(f4se);
+@@ -92,3 +92,9 @@
+     const auto* messaging = F4SE::GetMessagingInterface();
+     return messaging && messaging->RegisterListener(MessageHandler);
+ }
++
++extern "C" __declspec(dllexport) constinit F4SE::PluginVersionData F4SEPlugin_Version{
++    .pluginVersion=(0u<<24)|(5u<<16)|(228u<<4),
++    .name="K2040_Quick_Attach_Menu", .author="K2040",
++    .compatibleVersions={(1u<<24)|(10u<<16)|(163u<<4)}
++};
+--- a/fusion/FusionInput.cpp
++++ b/fusion/FusionInput.cpp
+@@ -50 +50 @@
+-            void OnButtonEvent(const RE::ButtonEvent* event) override {
++            void HandleEvent(const RE::ButtonEvent* event) override {
+--- a/fusion/FusionQamBridge.cpp
++++ b/fusion/FusionQamBridge.cpp
+@@ -165,8 +165,8 @@
+         public:
+             RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent& e,
+                 RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
+-                if (e.opening && (e.menuName == RE::PauseMenu::MENU_NAME ||
+-                    e.menuName == RE::LoadingMenu::MENU_NAME || e.menuName == RE::MainMenu::MENU_NAME))
++                if (e.opening && (e.menuName == "PauseMenu" ||
++                    e.menuName == "LoadingMenu" || e.menuName == "MainMenu"))
+                     GetFusionQamBridge().CloseForHostTransition();
+                 return RE::BSEventNotifyControl::kContinue;
+             }
+@@ -188,7 +188,7 @@
+     {
+         const auto* ui = RE::UI::GetSingleton();
+         return fusion_qam::InGameTask() && ui && LoadedGameAvailable() &&
+-            !ui->GetMenuOpen(RE::BSFixedString(RE::PauseMenu::MENU_NAME.data()));
++            !ui->GetMenuOpen(RE::BSFixedString("PauseMenu"));
+     }
+ 
+     bool FusionQamBridge::LoadedGameAvailable() const
+@@ -196,8 +196,8 @@
+         const auto* ui = RE::UI::GetSingleton();
+         const auto* player = RE::PlayerCharacter::GetSingleton();
+         return ui && player && player->parentCell &&
+-            !ui->GetMenuOpen(RE::BSFixedString(RE::MainMenu::MENU_NAME.data())) &&
+-            !ui->GetMenuOpen(RE::BSFixedString(RE::LoadingMenu::MENU_NAME.data())) &&
++            !ui->GetMenuOpen(RE::BSFixedString("MainMenu")) &&
++            !ui->GetMenuOpen(RE::BSFixedString("LoadingMenu")) &&
+             !ui->GetMenuOpen(RE::BSFixedString("FaderMenu"));
+     }
+ 
+--- a/src/EquippedWeaponRefresh.cpp
++++ b/src/EquippedWeaponRefresh.cpp
+@@ -17,8 +17,8 @@
+         //
+         // The legacy path is limited to the supported original 1.10.163
+         // runtime until a real AE replacement is identified and validated.
+-        const auto gameModule = REX::FModule::GetExecutingModule();
+-        if (gameModule.GetFileVersion() != REL::Version{ 1, 10, 163, 0 }) {
++        const auto& gameModule = REL::Module::get();
++        if (gameModule.version() != REL::Version{ 1, 10, 163, 0 }) {
+             k2040::log::Warn(
+                 "Equipped-weapon immediate visual refresh skipped: relocation ID 1153963 "
+                 "is not validated for this Fallout 4 runtime. The attachment "
+@@ -29,11 +29,18 @@
+ 
+         // Even on the original runtime, reject relocation targets outside
+         // executable .text rather than invoking an unknown pointer.
+-        const auto textSection = gameModule.GetSection(".text");
+-        const auto address = REL::ID(1153963).address();
+-        const auto textStart = textSection.GetAddress();
++        const auto textSection = gameModule.segment(REL::Segment::text);
++        const auto mapping = REL::IDDatabase::get().resolve(REL::ID(1153963));
++        if (!mapping || mapping.status != REL::IDResolveStatus::kResolvedLegacy ||
++            *mapping.rva != 0x1403730) {
++            k2040::log::Warn("Equipped-weapon refresh rejected: original exact legacy mapping unavailable.");
++            return false;
++        }
++        const auto address = gameModule.base() + *mapping.rva;
++        const auto textStart = textSection.address();
+         if (!textStart || address < textStart ||
+-            address - textStart >= textSection.GetSize()) {
++            address - textStart >= textSection.size() ||
++            !F4SE::WinAPI::IsExecutableAddress(reinterpret_cast<const void*>(address))) {
+             k2040::log::Warn(
+                 "Equipped-weapon immediate visual refresh skipped: relocation "
+                 "ID 1153963 does not resolve within Fallout 4 executable .text.");

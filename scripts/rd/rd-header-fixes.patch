@@ -1,0 +1,23 @@
+--- a/RE/Bethesda/InputEvent.h
++++ b/RE/Bethesda/InputEvent.h
+@@ -276,7 +276,8 @@
+ 				return strUserEvent;
+ 			}
+ 
+-			return "DISABLED"sv;
++			static const BSFixedString disabledEvent{"DISABLED"};
++			return disabledEvent;
+ 		}
+ 
+ 		[[nodiscard]] const bool QDisabled() const noexcept { return disabled; }
+--- a/RE/Bethesda/BSTPointerAndFlags.h
++++ b/RE/Bethesda/BSTPointerAndFlags.h
+@@ -44,7 +44,7 @@
+ 				clear_flags();
+ 				a_rhs.clear_flags();
+ 				_storage.address = a_rhs._storage.address;
+-				a_rhs.storage.address = 0;
++				a_rhs._storage.address = 0;
+ 			}
+ 			return *this;
+ 		}

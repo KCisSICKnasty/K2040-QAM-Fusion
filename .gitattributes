@@ -1,0 +1,2 @@
+# Upstream-style patch files preserve whitespace from their target sources.
+scripts/rd/*.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab

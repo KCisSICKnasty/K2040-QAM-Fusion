@@ -1,0 +1,128 @@
+{
+  "rd_revision": "09716a20ef2abfcaa716661dd669b11dc1f2c026",
+  "ports_revision": "356b92879a465679ddbd3d67eb18f7aa5486ad5e",
+  "dependencies": [
+    {
+      "name": "CommonLibF4RD",
+      "repo": "Zzyxz/CommonLibF4RD",
+      "ref": "09716a20ef2abfcaa716661dd669b11dc1f2c026",
+      "sha512": "c5195aa53eb0f19fed1c293762e5dbef3b5d295e8971144e30a71073285e94d070ef6d746258cbcd0d23febd7a7f7dfcf178f0daf51bbe879e746a97992c2831",
+      "verified_against_vcpkg": false,
+      "license": "MIT",
+      "license_files": [
+        "LICENSE"
+      ],
+      "files": 425,
+      "tree_sha256": "0e64987c6f8f29f0c88598a8fb07b92ebeda86068727e5397d05d124ca62a35c"
+    },
+    {
+      "name": "boost-stl-interfaces",
+      "repo": "boostorg/stl_interfaces",
+      "ref": "boost-1.92.0",
+      "sha512": "de8d56602831b957e4b0c0e0540be359a181c0670f44dceb204af71e3f5944e88b823b30750d6d36a3bb1a259d841aeaffa242758fe9f9ea1a3dfbc4de0779d0",
+      "verified_against_vcpkg": true,
+      "license": "BSL-1.0",
+      "license_files": [
+        "LICENSE_1_0.txt"
+      ],
+      "files": 60,
+      "tree_sha256": "8de35789491cb6b63cc5e1b6b58bea6f4494f0b6ba59bff58c520efbb7fdc005"
+    },
+    {
+      "name": "fmt",
+      "repo": "fmtlib/fmt",
+      "ref": "12.2.1",
+      "sha512": "d00479330c8b8c6a61a9420ac86c855964c3b611c0989158921a1ff7d1cac09f91cdec56219aebfbca0c47a3bdea98139620d45edaf14641b73288dcb3a6cc1c",
+      "verified_against_vcpkg": true,
+      "license": "MIT",
+      "license_files": [
+        "LICENSE"
+      ],
+      "files": 142,
+      "tree_sha256": "eec9db57dc9734616ee1c625f861e4f94048b62a7bc5bb19731053d92bd06e4c"
+    },
+    {
+      "name": "rsm-mmio",
+      "repo": "Ryan-rsm-McKenzie/mmio",
+      "ref": "2.0.0",
+      "sha512": "a1b0d586c12708233c0379b16a9f60bab27f12cb414736ee245e37888622ac352e834a58808127087788f930311125e2b26e6dad156c72e68143f95910cda48f",
+      "verified_against_vcpkg": true,
+      "license": "MIT",
+      "license_files": [
+        "LICENSE"
+      ],
+      "files": 19,
+      "tree_sha256": "4dd3b2933c8ada06b09ec37597dd9b7afcd283ecc3b53108d43d0f4877300259"
+    },
+    {
+      "name": "spdlog",
+      "repo": "gabime/spdlog",
+      "ref": "v1.17.0",
+      "sha512": "8df117055d19ff21c9c9951881c7bdf27cc0866ea3a4aa0614b2c3939cedceab94ac9abaa63dc4312b51562b27d708cb2f014c68c603fd1c1051d3ed5c1c3087",
+      "verified_against_vcpkg": true,
+      "license": "MIT",
+      "license_files": [
+        "LICENSE"
+      ],
+      "files": 177,
+      "tree_sha256": "9120343d608a64517ff2295e173d72296d1245199773d95bac417164b264ed50"
+    },
+    {
+      "name": "zydis",
+      "repo": "zyantific/zydis",
+      "ref": "v4.1.1",
+      "sha512": "177e84fedb3449e29ffb6c0b02a92066ba1aa8fb624facad5593902b8e08cb8ae0b20ff38c16987989c8e414d7484d09dab7917c00a8fe54aa9bab4bc90e275d",
+      "verified_against_vcpkg": true,
+      "license": "MIT",
+      "files": 580,
+      "omitted_archive_symlinks": [
+        "subprojects"
+      ],
+      "tree_sha256": "1e870ae78dbf714a5670e2fb3ccf078069b07f03420c929f3e93a746bb08f484"
+    },
+    {
+      "name": "zycore",
+      "repo": "zyantific/zycore-c",
+      "ref": "v1.5.2",
+      "sha512": "dd410010b99e11f40ad5234d21c9857bd57e47591ed9caec45c6199bfd690f7158499659c874680f2087bfd2b6eee41f08e95c367f83af3585690ce7d20ccb87",
+      "verified_against_vcpkg": true,
+      "license": "MIT",
+      "files": 56,
+      "omitted_archive_symlinks": [],
+      "tree_sha256": "f82035cf4730b11b36c5dc5804547badf0324bbe2640168275fe856db8b6ba7f"
+    },
+    {
+      "name": "boost-assert",
+      "repo": "boostorg/assert",
+      "ref": "boost-1.92.0",
+      "sha512": "9814998329daddb87db3a7b59ec6d6c5c2a8b6bccfcf6626fb621b924c953990084be6fabea344a64f85af13a481546e2cef2270b7b5ff8c3437605d6654dfeb",
+      "verified_against_vcpkg": true,
+      "license": "BSL-1.0",
+      "files": 53,
+      "omitted_archive_symlinks": [],
+      "tree_sha256": "7ef0aaf5176d2ad48fd1207162e6b4848934d36f3c30c3f4b80339b0fd9e96a8"
+    },
+    {
+      "name": "boost-config",
+      "repo": "boostorg/config",
+      "ref": "boost-1.92.0",
+      "sha512": "fe36403a2292dfb3496027101e6d101d6553bc31e59393a2339248130553ed10d9153ed37591c6f1601b55059a23dc4a52babf6744e718cb314986049c2fab7c",
+      "verified_against_vcpkg": true,
+      "license": "BSL-1.0",
+      "files": 1070,
+      "omitted_archive_symlinks": [],
+      "tree_sha256": "c1e888964fc1cb8cfa9a9598021dcd7650040c77a27d8dcfb951cb5ac5154dc0"
+    },
+    {
+      "name": "boost-type-traits",
+      "repo": "boostorg/type_traits",
+      "ref": "boost-1.92.0",
+      "sha512": "3d0163fc99691e181c97f830a96b28e03e89209120bbba818795c18bc426cf90e91994925df15bcf48e75c26c253973a49af299f028a4ee71b824fcb212edc31",
+      "verified_against_vcpkg": true,
+      "license": "BSL-1.0",
+      "files": 793,
+      "omitted_archive_symlinks": [],
+      "tree_sha256": "767c1c9d1e84b7370b466d6edf1b81cb9989010b1925d1f1e49dce851ebd79bc"
+    }
+  ]
+}

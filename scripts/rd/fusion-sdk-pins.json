@@ -1,0 +1,21 @@
+{
+  "Fusion-LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+  "Fusion-THIRD_PARTY.md": "72361f1bf1838da90848f9c79ead67aaede69ee4e7396b5ecdfbb5ba50bfda7c",
+  "imgui/LICENSE.txt": "173506a2d6f7fb67990d257fb2507f188690eca39060c39469ae7bef43aae2a3",
+  "imgui/imconfig.h": "1353bfa59da16eec481723fd4e5d910356f0406b79e3c4142e0c9867bafffab5",
+  "imgui/imgui.h": "420c2b2473b1628a8ee60eb7b9fada64629a311c356256b9631826ae23aa885e",
+  "include/fusionframework/InputHandlers.h": "bcba9320fa701dae8abfd7ec0f0cd6961df32dcd8b764b5c2ae625824ac789d7",
+  "include/fusionframework/Version.h": "641dac2afef1958838827d9b5ed3da7b739f9bd972e08adab339149e1112beb4",
+  "include/fusionui/Abi.h": "c578aadb2f3a5b23385c86e86bf271580f20a55a4ae85341a9390b31eb7b0567",
+  "include/fusionui/Common.h": "3e48e52bacf4a1c7c97a198f951bcad597e9fcbc5c3663d50ccaec8ab839b4c6",
+  "include/fusionui/CssFilter.h": "6b9abbc9338161aa7164c4e255533f9608a01a764f31db20c8b8f30a3c860b39",
+  "include/fusionui/FusionUI.h": "8521d347f0da109e3abdf07bc443f955ded18fd425a9fb11a394eba8b0e69893",
+  "include/fusionui/Keybindings.h": "0250337e28e5f38116d2db39b68ec1d8c9975602eb3e6bae982c64698fcf8494",
+  "include/fusionui/Settings.h": "97de1a0514221f010e3061afbb45135b5b3574cfda919a1556901f0d04ef8341",
+  "include/fusionui/Tasks.h": "0b0ffd91ab750a511c94e661d13da733de26909c2e1c951592e1b1d239efbe3c",
+  "include/fusionui/Texture.h": "67a9aea008d027378fc7de269ce6f47d02e0b34a7ee64a0a3e06b2125218f929",
+  "include/fusionui/fo4/HudGame.h": "8d723b46102599af3a9f398be02fffbd79c5c439bd68ec4bbfbfea592fc54aaf",
+  "include/fusionui/modern/Skin.h": "feeb5019afb6c6fcbf5fc682b4285f75569df46e514d23870101a31476df1687",
+  "include/fusionui/modern/SkinWidgets.h": "0ec3b15067fe7d6eddf3447c58c3ff1d23ba6e1a6e3dbddb448c41f08c890abd",
+  "include/fusionui/modern/Theme.h": "fef83347e5680091550506f6a7fe895b28847c7c28adffc2c2cf28342bc999ed"
+}

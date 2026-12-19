@@ -1,0 +1,36 @@
+--- a/src/F4SE/API.cpp
++++ b/src/F4SE/API.cpp
+@@ -26,7 +26,7 @@
+ 			REL::Version f4seVersion;
+ 			PluginHandle pluginHandle{ static_cast<PluginHandle>(-1) };
+ 			std::uint32_t releaseIndex{ 0 };
+-			std::function<const void*(F4SEAPI)(const char*)> pluginInfoAccessor;
++			std::function<const void*(const char*)> pluginInfoAccessor;
+ 
+ 			MessagingInterface* messagingInterface{ nullptr };
+ 			ScaleformInterface* scaleformInterface{ nullptr };
+--- a/src/F4SE/Logger.cpp
++++ b/src/F4SE/Logger.cpp
+@@ -42,7 +42,11 @@
+ #define NODEFERWINDOWPOS
+ #define NOMCX
+ 
++#define far
++#define near
+ #include <ShlObj.h>
++#undef near
++#undef far
+ 
+ namespace F4SE::log
+ {
+--- a/src/F4SE/Trampoline.cpp
++++ b/src/F4SE/Trampoline.cpp
+@@ -93,7 +93,7 @@
+ 
+ 				// if rounding didn't advance us into the next region and the region is the required size
+ 				if (addr < min && (min - addr) >= a_size) {
+-					auto mem = ::VirtualAlloc(reinterpret_cast<void*>(addr), a_size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
++					auto mem = ::VirtualAlloc(reinterpret_cast<void*>(addr), a_size, MEM_COMMIT | MEM_RESERVE, (F4SE::WinAPI::PAGE_EXECUTE_READWRITE));
+ 					if (mem) {
+ 						return mem;
+ 					} else {
